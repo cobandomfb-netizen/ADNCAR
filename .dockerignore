@@ -1,0 +1,7 @@
+.git
+.gitignore
+lib/config.local.php
+data/*.csv
+data/logo.*
+.vscode
+.idea

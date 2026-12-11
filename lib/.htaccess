@@ -1,0 +1,2 @@
+# Bloquear acceso web directo a los datos y al núcleo
+Require all denied

@@ -1,0 +1,12 @@
+# Configuración local y secretos
+lib/config.local.php
+
+# Datos locales antiguos y logos subidos en entorno local
+data/*.csv
+data/logo.*
+
+# Archivos del sistema operativo / editor
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
