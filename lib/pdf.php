@@ -67,15 +67,14 @@ function adncar_pdf_wrap(string $s, float $size, float $maxWidth): array
 /** Logo redimensionado a JPEG binario (o null). */
 function adncar_pdf_logo_jpeg(): ?array
 {
-    $rel = adncar_logo_rel();
-    if (!$rel || !function_exists('imagecreatefromstring')) {
+    if (!function_exists('imagecreatefromstring')) {
         return null;
     }
-    $abs = APP_ROOT . DIRECTORY_SEPARATOR . str_replace(['/', '\\'], DIRECTORY_SEPARATOR, $rel);
-    if (!is_file($abs)) {
+    $bin = adncar_logo_binary();
+    if (!$bin || empty($bin['data'])) {
         return null;
     }
-    $src = @imagecreatefromstring((string)file_get_contents($abs));
+    $src = @imagecreatefromstring($bin['data']);
     if (!$src) {
         return null;
     }
@@ -112,11 +111,21 @@ function adncar_pdf_visita(array $visita, array $veh, array $cli): string
     $whiteText = "1 1 1 rg";
 
     $logo = adncar_pdf_logo_jpeg();
+    $biz  = adncar_business();
 
-    $appName   = adncar_pdf_utf8(APP_NAME);
-    $subtitle  = adncar_pdf_utf8('Orden de Servicio · Taller Mecánico');
+    $appName   = adncar_pdf_utf8(adncar_business_name());
+    $subtitle  = adncar_pdf_utf8('Orden de Servicio');
+    $contactParts = [];
+    if (!empty(trim((string)($biz['direccion'] ?? '')))) {
+        $contactParts[] = trim((string)$biz['direccion']);
+    }
+    if (!empty(trim((string)($biz['telefono'] ?? '')))) {
+        $contactParts[] = 'Tel: ' . trim((string)$biz['telefono']);
+    }
+    $contactLine = adncar_pdf_utf8(implode('  |  ', $contactParts));
+
     $visitaNo  = 'Visita #' . (int)($visita['id'] ?? 0);
-    $fechaTxt  = adncar_pdf_utf8(date('d/m/Y H:i', strtotime((string)$visita['fecha'])));
+    $fechaTxt  = adncar_pdf_utf8(date('d/m/Y', strtotime((string)$visita['fecha'])));
     $cliNombre = adncar_pdf_utf8($cli['nombre'] ?? '—');
     $cliDoc    = adncar_pdf_utf8(('' !== ($cli['documento'] ?? '')) ? 'Doc: ' . $cli['documento'] : '');
     $cliTel    = adncar_pdf_utf8(('' !== ($cli['telefono'] ?? '')) ? 'Tel: ' . $cli['telefono'] : '');
@@ -140,10 +149,18 @@ function adncar_pdf_visita(array $visita, array $veh, array $cli): string
     }
 
     $c .= "$whiteText\n";
-    $c .= sprintf("BT /F2 16 Tf %.2f %.2f Td (%s) Tj ET\n", $startX, $H - 46, adncar_pdf_str($appName));
-    $c .= sprintf("BT /F1 9 Tf %.2f %.2f Td (%s) Tj ET\n", $startX, $H - 62, adncar_pdf_str($subtitle));
-    $c .= sprintf("BT /F2 13 Tf %.2f %.2f Td (%s) Tj ET\n", $W - $M - adncar_pdf_width($visitaNo, 13), $H - 44, adncar_pdf_str($visitaNo));
-    $c .= sprintf("BT /F1 10 Tf %.2f %.2f Td (%s) Tj ET\n", $W - $M - adncar_pdf_width($fechaTxt, 10), $H - 60, adncar_pdf_str($fechaTxt));
+    $c .= sprintf("BT /F2 15 Tf %.2f %.2f Td (%s) Tj ET\n", $startX, $H - 42, adncar_pdf_str($appName));
+    $c .= sprintf("BT /F1 9.5 Tf %.2f %.2f Td (%s) Tj ET\n", $startX, $H - 58, adncar_pdf_str($subtitle));
+    if ($contactLine !== '') {
+        $maxContactW = max(120.0, ($W - $M - 105) - $startX);
+        $contactY = $H - 74;
+        foreach (array_slice(adncar_pdf_wrap($contactLine, 8.5, $maxContactW), 0, 2) as $cl) {
+            $c .= sprintf("BT /F1 8.5 Tf %.2f %.2f Td (%s) Tj ET\n", $startX, $contactY, adncar_pdf_str($cl));
+            $contactY -= 11;
+        }
+    }
+    $c .= sprintf("BT /F2 13 Tf %.2f %.2f Td (%s) Tj ET\n", $W - $M - adncar_pdf_width($visitaNo, 13), $H - 42, adncar_pdf_str($visitaNo));
+    $c .= sprintf("BT /F1 10 Tf %.2f %.2f Td (%s) Tj ET\n", $W - $M - adncar_pdf_width($fechaTxt, 10), $H - 58, adncar_pdf_str($fechaTxt));
     $c .= "$blackText\n";
 
     // ---- bloques de información (3 columnas) ----
@@ -152,9 +169,9 @@ function adncar_pdf_visita(array $visita, array $veh, array $cli): string
     $boxBot = $H - $bandH - 40 - $boxH; // bottom
     $boxTop = $boxBot + $boxH;
     $boxes = [
-        ['label' => 'Cliente',      'value' => $cliNombre, 'sub' => trim(implode('   ', array_filter([$cliDoc, $cliTel]))), 'emph' => false],
-        ['label' => 'Vehículo',     'value' => $vehLine,   'sub' => $vehPlaca, 'emph' => false],
-        ['label' => 'Monto cobrado','value' => $monto,     'sub' => '', 'emph' => true],
+        ['label' => adncar_pdf_utf8('Cliente'),       'value' => $cliNombre, 'sub' => trim(implode('   ', array_filter([$cliDoc, $cliTel]))), 'emph' => false],
+        ['label' => adncar_pdf_utf8('Vehículo'),      'value' => $vehLine,   'sub' => $vehPlaca, 'emph' => false],
+        ['label' => adncar_pdf_utf8('Monto cobrado'), 'value' => $monto,     'sub' => '', 'emph' => true],
     ];
     $bx = $M;
     foreach ($boxes as $box) {
@@ -175,7 +192,7 @@ function adncar_pdf_visita(array $visita, array $veh, array $cli): string
     // ---- texto libre (atención / recomendaciones) ----
     $cursorY = $boxBot - 26;
 
-    $c .= "$slateText\n" . sprintf("BT /F1 9 Tf %.2f %.2f Td (Atencion) Tj ET\n", $M, $cursorY) . "$blackText\n";
+    $c .= "$slateText\n" . sprintf("BT /F1 9 Tf %.2f %.2f Td (%s) Tj ET\n", $M, $cursorY, adncar_pdf_str(adncar_pdf_utf8('Atención'))) . "$blackText\n";
     $cursorY -= 18;
     foreach (adncar_pdf_wrap($atencion, 11, $contentW) as $line) {
         $c .= sprintf("BT /F1 11 Tf %.2f %.2f Td (%s) Tj ET\n", $M, $cursorY, adncar_pdf_str($line));

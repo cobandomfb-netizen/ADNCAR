@@ -17,8 +17,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['logout'])) {
 
 $isAdmin = adncar_is_admin();
 $currentUser = adncar_current_user();
+$businessName = adncar_business_name();
 $allowed = $isAdmin
-    ? ['dashboard', 'clientes', 'visitas', 'marcas', 'usuarios']
+    ? ['dashboard', 'clientes', 'visitas', 'marcas', 'usuarios', 'negocio']
     : ['clientes', 'visitas'];
 
 $defaultPage = adncar_home_page();
@@ -39,8 +40,9 @@ $titles = [
     'visitas'   => 'Visitas',
     'marcas'    => 'Marcas & Modelos',
     'usuarios'  => 'Usuarios',
+    'negocio'   => 'Negocio',
 ];
-$pageTitle = $titles[$page] ?? APP_NAME;
+$pageTitle = $titles[$page] ?? $businessName;
 
 ob_start();
 require $pageFile;
@@ -51,7 +53,7 @@ $content = ob_get_clean();
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title><?php echo e($pageTitle); ?> · <?php echo e(APP_NAME); ?></title>
+<title><?php echo e($pageTitle); ?> · <?php echo e($businessName); ?></title>
 <link rel="stylesheet" href="styles.css">
 <script src="app.js" defer></script>
 </head>
@@ -61,9 +63,9 @@ $content = ob_get_clean();
         <?php $logo = adncar_logo_url(); ?>
         <a class="brand" href="index.php?page=<?php echo e($defaultPage); ?>">
             <?php if ($logo): ?>
-                <img class="brand-logo" src="<?php echo e($logo); ?>" alt="<?php echo e(APP_NAME); ?>">
+                <img class="brand-logo" src="<?php echo e($logo); ?>" alt="<?php echo e($businessName); ?>">
             <?php else: ?>
-                <span class="brand-logo brand-fallback"><?php echo e(APP_NAME); ?></span>
+                <span class="brand-logo brand-fallback"><?php echo e($businessName); ?></span>
             <?php endif; ?>
         </a>
         <button class="nav-toggle" id="navToggle" aria-label="Menú">☰</button>
@@ -76,11 +78,9 @@ $content = ob_get_clean();
             <?php if ($isAdmin): ?>
                 <a href="index.php?page=marcas" class="<?php echo $page === 'marcas' ? 'active' : ''; ?>">Marcas & Modelos</a>
                 <a href="index.php?page=usuarios" class="<?php echo $page === 'usuarios' ? 'active' : ''; ?>">Usuarios</a>
+                <a href="index.php?page=negocio" class="<?php echo $page === 'negocio' ? 'active' : ''; ?>">Negocio</a>
             <?php endif; ?>
             <div class="nav-spacer"></div>
-            <?php if ($isAdmin): ?>
-                <button class="btn btn-ghost" data-upload-logo>Subir logo</button>
-            <?php endif; ?>
             <span class="user-pill" title="<?php echo e($currentUser['usuario']); ?>">
                 <?php echo e($currentUser['nombre']); ?>
                 <small><?php echo e(ADNCAR_ROLES[$currentUser['rol']] ?? $currentUser['rol']); ?></small>
@@ -99,30 +99,8 @@ $content = ob_get_clean();
 </main>
 
 <footer class="app-footer">
-    <span><?php echo e(APP_NAME); ?> · Taller Mecánico</span>
+    <span><?php echo e($businessName); ?></span>
     <span class="muted"><?php echo date('Y'); ?></span>
 </footer>
-
-<?php if ($isAdmin): ?>
-<div class="modal-overlay" id="uploadModal" hidden>
-    <div class="modal">
-        <div class="modal-head">
-            <h3>Subir logo</h3>
-            <button type="button" class="modal-close" data-close-modal>&times;</button>
-        </div>
-        <form action="upload.php" method="post" enctype="multipart/form-data" id="uploadForm">
-            <?php echo adncar_csrf_field(); ?>
-            <div class="field">
-                <label>Imagen (PNG, JPG o WEBP · máx 2 MB)</label>
-                <input type="file" name="logo" accept=".png,.jpg,.jpeg,.webp" required>
-            </div>
-            <div class="modal-actions">
-                <button type="submit" class="btn btn-primary">Guardar</button>
-                <button type="button" class="btn" data-close-modal>Cancelar</button>
-            </div>
-        </form>
-    </div>
-</div>
-<?php endif; ?>
 </body>
 </html>

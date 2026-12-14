@@ -173,18 +173,22 @@ foreach (adncar_read('vehiculos_clientes') as $r) {
 }
 $visitasJson = [];
 foreach (adncar_read('visitas') as $v) {
-    $visitasJson[] = [
+    $item = [
         'id' => (int)$v['id'],
         'fecha' => adncar_date($v['fecha']),
         'id_vehiculo' => (int)$v['id_vehiculo'],
         'id_cliente' => (int)$v['id_cliente'],
         'atencion' => $v['atencion'],
-        'monto' => $v['monto'],
     ];
+    if ($isAdmin) {
+        $item['monto'] = adncar_money($v['monto']);
+    }
+    $visitasJson[] = $item;
 }
 ?>
 <script>
 window.ADATA = {
+    is_admin: <?php echo $isAdmin ? 'true' : 'false'; ?>,
     clientes: <?php echo json_encode($clientesJson, JSON_UNESCAPED_UNICODE); ?>,
     vehiculos: <?php echo json_encode($vehiculosJson, JSON_UNESCAPED_UNICODE); ?>,
     relaciones: <?php echo json_encode($relacionesJson, JSON_UNESCAPED_UNICODE); ?>,
@@ -312,7 +316,7 @@ window.ADATA = {
         </div>
         <div class="table-wrap">
             <table class="table" id="historialTable">
-                <thead><tr><th>Fecha</th><th>Auto</th><th>Atención</th><th>Monto</th><th class="actions-col">PDF</th></tr></thead>
+                <thead><tr><th>Fecha</th><th>Auto</th><th>Atención</th><?php if ($isAdmin): ?><th>Monto</th><th class="actions-col">PDF</th><?php endif; ?></tr></thead>
                 <tbody></tbody>
             </table>
         </div>

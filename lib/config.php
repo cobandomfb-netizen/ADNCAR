@@ -53,6 +53,7 @@ mb_internal_encoding('UTF-8');
 function adncar_schema(): array
 {
     return [
+        'negocio'             => ['id', 'ruc', 'razon_social', 'nombre_comercial', 'nombre_tienda', 'direccion', 'telefono', 'logo_mime', 'logo_data', 'logo_updated_at', 'creado_en'],
         'usuarios'            => ['id', 'usuario', 'nombre', 'password_hash', 'rol', 'creado_en', 'activo'],
         'vehiculos'           => ['id', 'marca', 'modelo', 'placa', 'creado_en', 'activo'],
         'clientes'            => ['id', 'documento', 'nombre', 'telefono', 'creado_en', 'activo'],

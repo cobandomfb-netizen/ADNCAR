@@ -38,6 +38,20 @@ function adncar_assert_table(string $table): void
 function adncar_ensure_schema(): void
 {
     $pdo = adncar_pdo();
+    $pdo->exec("CREATE TABLE IF NOT EXISTS negocio (
+        id INT UNSIGNED NOT NULL AUTO_INCREMENT,
+        ruc VARCHAR(20) NULL,
+        razon_social VARCHAR(150) NULL,
+        nombre_comercial VARCHAR(150) NOT NULL DEFAULT 'ADNCAR',
+        nombre_tienda VARCHAR(150) NULL,
+        direccion VARCHAR(255) NULL,
+        telefono VARCHAR(30) NULL,
+        logo_mime VARCHAR(50) NULL,
+        logo_data MEDIUMBLOB NULL,
+        logo_updated_at INT UNSIGNED NULL,
+        creado_en DATETIME NULL,
+        PRIMARY KEY (id)
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
     $pdo->exec("CREATE TABLE IF NOT EXISTS usuarios (
         id INT UNSIGNED NOT NULL AUTO_INCREMENT,
         usuario VARCHAR(50) NOT NULL,
@@ -146,6 +160,13 @@ function adncar_bootstrap(): void
             'rol'           => 'admin',
             'creado_en'     => date('Y-m-d H:i:s'),
             'activo'        => '1',
+        ]);
+    }
+    $neg = (int)$pdo->query('SELECT COUNT(*) FROM negocio')->fetchColumn();
+    if ($neg === 0) {
+        adncar_insert('negocio', [
+            'nombre_comercial' => APP_NAME,
+            'creado_en'        => date('Y-m-d H:i:s'),
         ]);
     }
 }

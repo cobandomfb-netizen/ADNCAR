@@ -154,9 +154,46 @@ function adncar_visitas_of_vehiculo(int $idVehiculo): array
     ));
 }
 
-/** URL pública del logo a través de logo.php (o null si no existe). */
+/** Datos del negocio (sin el blob del logo para mantener liviana la consulta). */
+function adncar_business(bool $fresh = false): array
+{
+    static $cache = null;
+    if ($cache !== null && !$fresh) {
+        return $cache;
+    }
+    $row = adncar_pdo()->query(
+        'SELECT id, ruc, razon_social, nombre_comercial, nombre_tienda, direccion, telefono, logo_mime, logo_updated_at, creado_en FROM negocio ORDER BY id ASC LIMIT 1'
+    )->fetch();
+    $cache = $row ?: [
+        'id'               => 0,
+        'ruc'              => '',
+        'razon_social'     => '',
+        'nombre_comercial' => APP_NAME,
+        'nombre_tienda'    => '',
+        'direccion'        => '',
+        'telefono'         => '',
+        'logo_mime'        => null,
+        'logo_updated_at'  => null,
+        'creado_en'        => null,
+    ];
+    return $cache;
+}
+
+/** Nombre comercial del negocio (con respaldo a APP_NAME). */
+function adncar_business_name(): string
+{
+    $b = adncar_business();
+    $name = trim((string)($b['nombre_comercial'] ?? ''));
+    return $name !== '' ? $name : APP_NAME;
+}
+
+/** URL pública del logo a través de logo.php (desde MySQL o respaldo en disco). */
 function adncar_logo_url(): ?string
 {
+    $b = adncar_business();
+    if (!empty($b['logo_mime']) && !empty($b['logo_updated_at'])) {
+        return 'logo.php?v=' . (int)$b['logo_updated_at'];
+    }
     $rel = adncar_meta('logo');
     if (!$rel) {
         return null;
@@ -164,6 +201,27 @@ function adncar_logo_url(): ?string
     $abs = DATA_DIR . DIRECTORY_SEPARATOR . basename($rel);
     if (is_file($abs)) {
         return 'logo.php?v=' . filemtime($abs);
+    }
+    return null;
+}
+
+/** Devuelve el binario y MIME del logo (MySQL primero, luego disco). */
+function adncar_logo_binary(): ?array
+{
+    $row = adncar_pdo()->query('SELECT logo_mime, logo_data FROM negocio ORDER BY id ASC LIMIT 1')->fetch();
+    if ($row && !empty($row['logo_mime']) && !empty($row['logo_data'])) {
+        return ['mime' => (string)$row['logo_mime'], 'data' => (string)$row['logo_data']];
+    }
+    $rel = adncar_meta('logo');
+    if ($rel) {
+        $abs = DATA_DIR . DIRECTORY_SEPARATOR . basename($rel);
+        if (is_file($abs)) {
+            $ext = strtolower(pathinfo($abs, PATHINFO_EXTENSION));
+            $mime = ALLOWED_LOGO_EXT[$ext] ?? null;
+            if ($mime) {
+                return ['mime' => $mime, 'data' => (string)file_get_contents($abs)];
+            }
+        }
     }
     return null;
 }

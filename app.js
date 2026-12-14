@@ -179,9 +179,10 @@
         document.getElementById('historialTitle').textContent = 'Historial · ' + (cli ? cli.nombre : 'Cliente');
         var tbody = document.querySelector('#historialTable tbody');
         tbody.innerHTML = '';
+        var isAdmin = !!ADATA.is_admin;
         var visits = ADATA.visitas.filter(function (v) { return v.id_cliente === id; });
         if (!visits.length) {
-          tbody.innerHTML = '<tr><td colspan="5" class="empty">Sin visitas registradas.</td></tr>';
+          tbody.innerHTML = '<tr><td colspan="' + (isAdmin ? 5 : 3) + '" class="empty">Sin visitas registradas.</td></tr>';
         } else {
           visits.sort(function (a, b) { return String(b.fecha).localeCompare(String(a.fecha)); });
           visits.forEach(function (v) {
@@ -190,10 +191,12 @@
             tr.innerHTML = '<td>' + esc(v.fecha) + '</td>' +
               '<td>' + esc(veh ? veh.marca + ' ' + veh.modelo + ' · ' + veh.placa : '—') + '</td>' +
               '<td class="cell-truncate">' + esc(v.atencion) + '</td>' +
-              '<td>' + esc(v.monto) + '</td>' +
-              '<td class="row-actions">' +
-                '<a class="btn btn-sm" href="pdf_visita.php?id=' + v.id + '" target="_blank">PDF</a>' +
-              '</td>';
+              (isAdmin
+                ? '<td>' + esc(v.monto || '') + '</td>' +
+                  '<td class="row-actions">' +
+                    '<a class="btn btn-sm" href="pdf_visita.php?id=' + v.id + '" target="_blank">PDF</a>' +
+                  '</td>'
+                : '');
             tbody.appendChild(tr);
           });
         }
@@ -297,7 +300,7 @@
       blankVisitaFields();
       $('#v_atencion').value = '';
       $('#v_recomendaciones').value = '';
-      $('#v_monto').value = '';
+      if ($('#v_monto')) $('#v_monto').value = '';
       openModal(visitaModal);
     });
 
@@ -320,21 +323,23 @@
         }
         $('#v_atencion').value = v.atencion;
         $('#v_recomendaciones').value = v.recomendaciones;
-        $('#v_monto').value = v.monto;
+        if ($('#v_monto')) $('#v_monto').value = v.monto != null ? v.monto : '';
         openModal(visitaModal);
       });
     });
 
     /* validación monto */
     var montoIn = $('#v_monto');
-    montoIn.addEventListener('input', function () {
-      var val = montoIn.value.replace(/[^\d.]/g, '');
-      var parts = val.split('.');
-      if (parts.length > 2) val = parts[0] + '.' + parts.slice(1).join('');
-      var intPart = val.split('.')[0];
-      if (intPart.length > 6) val = intPart.slice(0, 6) + (val.indexOf('.') >= 0 ? val.slice(val.indexOf('.')) : '');
-      montoIn.value = val;
-    });
+    if (montoIn) {
+      montoIn.addEventListener('input', function () {
+        var val = montoIn.value.replace(/[^\d.]/g, '');
+        var parts = val.split('.');
+        if (parts.length > 2) val = parts[0] + '.' + parts.slice(1).join('');
+        var intPart = val.split('.')[0];
+        if (intPart.length > 6) val = intPart.slice(0, 6) + (val.indexOf('.') >= 0 ? val.slice(val.indexOf('.')) : '');
+        montoIn.value = val;
+      });
+    }
     $('#visitaForm').addEventListener('submit', function (e) {
       if (!clienteHidden.value) { e.preventDefault(); alert('Selecciona un cliente de la lista.'); return; }
       if (!vehiculoSel.value) { e.preventDefault(); alert('Selecciona el auto del cliente.'); return; }
@@ -390,13 +395,11 @@
     var cli = (ADATA.clientes || []).find(function (c) { return c.id === vis.id_cliente; });
     var veh = (ADATA.vehiculos || []).find(function (v) { return v.id === vis.id_vehiculo; });
     var auto = veh ? veh.marca + ' ' + veh.modelo + ' · ' + veh.placa : '';
-    var texto = '*Visita #' + id + '*\n'
+    var brandPrefix = ADATA.business_name ? ADATA.business_name + ' · ' : '';
+    var texto = '*' + brandPrefix + 'Visita #' + id + '*\n'
         + 'Fecha: ' + (vis.fecha || '') + '\n'
         + 'Auto: ' + auto + '\n'
-        + 'Cliente: ' + (cli ? cli.nombre : '') + '\n'
-        + 'Atención: ' + (vis.atencion || '') + '\n'
-        + 'Recomendaciones: ' + (vis.recomendaciones || '') + '\n'
-        + 'Monto: ' + (vis.monto || '')
+        + 'Cliente: ' + (cli ? cli.nombre : '')
         + (vis.pdf_url ? '\n\nVer / Descargar PDF:\n' + vis.pdf_url : '');
 
     if (navigator.canShare && navigator.share) {

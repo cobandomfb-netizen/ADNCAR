@@ -23,12 +23,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     }
 }
 ?>
+<?php $businessName = adncar_business_name(); ?>
 <!DOCTYPE html>
 <html lang="es">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Acceso · <?= e(APP_NAME) ?></title>
+<title>Acceso · <?= e($businessName) ?></title>
 <link rel="stylesheet" href="styles.css">
 </head>
 <body class="login-body">
@@ -36,11 +37,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     <div class="login-brand">
         <?php $logo = adncar_logo_url(); ?>
         <?php if ($logo): ?>
-            <img class="login-logo" src="<?php echo e($logo); ?>" alt="<?php echo e(APP_NAME); ?>">
+            <img class="login-logo" src="<?php echo e($logo); ?>" alt="<?php echo e($businessName); ?>">
         <?php else: ?>
-            <div class="login-logo login-logo-fallback"><?php echo e(APP_NAME); ?></div>
+            <div class="login-logo login-logo-fallback"><?php echo e($businessName); ?></div>
         <?php endif; ?>
-        <h1>Taller Mecánico</h1>
+        <h1><?php echo e($businessName); ?></h1>
         <p class="muted">Inicia sesión para continuar</p>
     </div>
 

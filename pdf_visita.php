@@ -6,7 +6,7 @@ require __DIR__ . '/lib/helpers.php';
 require __DIR__ . '/lib/pdf.php';
 
 adncar_bootstrap();
-adncar_require_login();
+adncar_require_admin();
 
 $id = (int)($_GET['id'] ?? 0);
 $visita = adncar_find('visitas', $id);
@@ -17,7 +17,9 @@ if (!$visita) {
 }
 $veh = adncar_vehiculo((int)$visita['id_vehiculo']);
 $cli = adncar_cliente((int)$visita['id_cliente']);
-$fechaTxt = date('d/m/Y H:i', strtotime($visita['fecha']));
+$biz = adncar_business();
+$businessName = adncar_business_name();
+$fechaTxt = date('d/m/Y', strtotime($visita['fecha']));
 
 // --- entrega del PDF binario real (descarga o en línea) ---
 if (isset($_GET['download']) || isset($_GET['raw'])) {
@@ -36,7 +38,7 @@ if (isset($_GET['download']) || isset($_GET['raw'])) {
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Visita #<?php echo (int)$visita['id']; ?> · <?php echo e(APP_NAME); ?></title>
+<title>Visita #<?php echo (int)$visita['id']; ?> · <?php echo e($businessName); ?></title>
 <link rel="stylesheet" href="styles.css">
 </head>
 <body class="print-body">
@@ -51,11 +53,21 @@ if (isset($_GET['download']) || isset($_GET['raw'])) {
         <div>
             <?php $logo = adncar_logo_url(); ?>
             <?php if ($logo): ?>
-                <img class="print-logo" src="<?php echo e($logo); ?>" alt="<?php echo e(APP_NAME); ?>">
-            <?php else: ?>
-                <h1 class="print-brand"><?php echo e(APP_NAME); ?></h1>
+                <img class="print-logo" src="<?php echo e($logo); ?>" alt="<?php echo e($businessName); ?>">
             <?php endif; ?>
-            <p class="muted">Orden de Servicio · Taller Mecánico</p>
+            <h1 class="print-brand"><?php echo e($businessName); ?></h1>
+            <p class="muted">Orden de Servicio</p>
+            <?php
+            $contactParts = [];
+            if (!empty(trim((string)($biz['direccion'] ?? '')))) {
+                $contactParts[] = trim((string)$biz['direccion']);
+            }
+            if (!empty(trim((string)($biz['telefono'] ?? '')))) {
+                $contactParts[] = 'Tel: ' . trim((string)$biz['telefono']);
+            }
+            if ($contactParts): ?>
+                <p class="muted" style="font-size:.85rem"><?php echo e(implode(' · ', $contactParts)); ?></p>
+            <?php endif; ?>
         </div>
         <div class="print-ticket">
             <strong>Visita #<?php echo (int)$visita['id']; ?></strong>
@@ -110,13 +122,10 @@ if (isset($_GET['download']) || isset($_GET['raw'])) {
         'pdf_url' => adncar_visita_public_url((int)$visita['id']),
     ], JSON_UNESCAPED_UNICODE); ?>;
 
-    var texto = '*<?php echo e(APP_NAME); ?> · Visita #' + visita.id + '*\n'
+    var texto = '*<?php echo e($businessName); ?> · Visita #' + visita.id + '*\n'
         + 'Fecha: ' + visita.fecha + '\n'
         + 'Auto: ' + visita.auto + '\n'
-        + 'Cliente: ' + visita.cliente + '\n'
-        + 'Atención: ' + visita.atencion + '\n'
-        + 'Recomendaciones: ' + visita.recomendaciones + '\n'
-        + 'Monto: ' + visita.monto
+        + 'Cliente: ' + visita.cliente
         + (visita.pdf_url ? '\n\nVer / Descargar PDF:\n' + visita.pdf_url : '');
 
     function openWhatsApp() {
