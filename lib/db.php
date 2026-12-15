@@ -87,12 +87,17 @@ function adncar_ensure_schema(): void
         id INT UNSIGNED NOT NULL AUTO_INCREMENT,
         marca VARCHAR(100) NOT NULL,
         modelo VARCHAR(100) NOT NULL,
-        placa VARCHAR(6) NOT NULL,
+        placa VARCHAR(7) NOT NULL,
         creado_en DATETIME NULL,
         activo TINYINT(1) NOT NULL DEFAULT 1,
         PRIMARY KEY (id),
         UNIQUE KEY uq_placa (placa)
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
+    // Migración segura: ampliar placa a VARCHAR(7) para formato XXX-XXX
+    $placaCol = $pdo->query("SHOW COLUMNS FROM vehiculos LIKE 'placa'")->fetch();
+    if ($placaCol && stripos((string)($placaCol['Type'] ?? ''), 'varchar(6)') !== false) {
+        $pdo->exec("ALTER TABLE vehiculos MODIFY COLUMN placa VARCHAR(7) NOT NULL");
+    }
     $pdo->exec("CREATE TABLE IF NOT EXISTS clientes (
         id INT UNSIGNED NOT NULL AUTO_INCREMENT,
         documento VARCHAR(11) NULL,
@@ -118,8 +123,10 @@ function adncar_ensure_schema(): void
         fecha DATE NOT NULL,
         id_vehiculo INT UNSIGNED NOT NULL,
         id_cliente INT UNSIGNED NOT NULL,
+        kilometraje INT UNSIGNED NOT NULL DEFAULT 0,
         atencion VARCHAR(255) NOT NULL,
         recomendaciones VARCHAR(255) NOT NULL,
+        monto_gastado DECIMAL(10,2) NOT NULL DEFAULT 0.00,
         monto DECIMAL(10,2) NOT NULL DEFAULT 0,
         creado_en DATETIME NULL,
         activo TINYINT(1) NOT NULL DEFAULT 1,
@@ -128,6 +135,13 @@ function adncar_ensure_schema(): void
         KEY idx_cli (id_cliente),
         KEY idx_fecha (fecha)
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
+    // Migración segura: agregar kilometraje y monto_gastado si la tabla ya existía
+    if (!$pdo->query("SHOW COLUMNS FROM visitas LIKE 'kilometraje'")->fetch()) {
+        $pdo->exec("ALTER TABLE visitas ADD COLUMN kilometraje INT UNSIGNED NOT NULL DEFAULT 0 AFTER id_cliente");
+    }
+    if (!$pdo->query("SHOW COLUMNS FROM visitas LIKE 'monto_gastado'")->fetch()) {
+        $pdo->exec("ALTER TABLE visitas ADD COLUMN monto_gastado DECIMAL(10,2) NOT NULL DEFAULT 0.00 AFTER recomendaciones");
+    }
     $pdo->exec("CREATE TABLE IF NOT EXISTS meta (
         id INT UNSIGNED NOT NULL AUTO_INCREMENT,
         clave VARCHAR(50) NOT NULL,

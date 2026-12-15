@@ -26,6 +26,25 @@ function adncar_money_js($v): string
     return number_format((float)($v ?? 0), 2, '.', ',');
 }
 
+/** Formatea kilometraje entero con separador de miles. */
+function adncar_km($v): string
+{
+    return number_format((int)($v ?? 0), 0, '.', ',') . ' km';
+}
+
+/** Normaliza una placa de 6 caracteres a mayúsculas con guión: XXX-XXX. */
+function adncar_format_placa(string $raw): string
+{
+    $clean = strtoupper(preg_replace('/[^A-Za-z0-9]/', '', trim($raw)));
+    if (strlen($clean) > 6) {
+        $clean = substr($clean, 0, 6);
+    }
+    if (strlen($clean) > 3) {
+        return substr($clean, 0, 3) . '-' . substr($clean, 3);
+    }
+    return $clean;
+}
+
 /** Fecha en formato legible (d/m/Y). */
 function adncar_date($v): string
 {

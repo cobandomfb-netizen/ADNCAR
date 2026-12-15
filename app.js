@@ -107,65 +107,211 @@
     });
   }
 
-  /* ================= CLIENTES ================= */
+  /* ================= CLIENTES (multi-vehículo hasta 5 + placa XXX-XXX) ================= */
+  function formatPlacaInput(raw) {
+    var clean = String(raw || '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 6);
+    if (clean.length > 3) {
+      return clean.slice(0, 3) + '-' + clean.slice(3);
+    }
+    return clean;
+  }
+
   var clienteModal = $('#clienteModal');
   if (clienteModal) {
-    var marcaSel = $('#c_marca');
-    var modelSel = $('#c_modelo');
-    var ph = document.createElement('option');
-    ph.value = ''; ph.textContent = 'Selecciona marca…';
-    marcaSel.appendChild(ph);
-    Object.keys(marcas).sort().forEach(function (m) {
-      var o = document.createElement('option');
-      o.value = m; o.textContent = m;
-      marcaSel.appendChild(o);
-    });
-    marcaSel.addEventListener('change', function () { fillModelos(marcaSel, modelSel, null); });
+    var vehList = $('#vehiculosList');
+    var btnAddVeh = $('#btnAddVehiculo');
+    var isAdminUser = !!ADATA.is_admin;
+    var vehWithVisits = ADATA.vehiculos_con_visitas || [];
+    var sortedMarcas = Object.keys(marcas).sort();
 
-    function resetForm(cliente, veh) {
+    function refreshVehRowsUI() {
+      var rows = $$('.veh-row', vehList);
+      rows.forEach(function (row, idx) {
+        var title = $('.veh-row-title', row);
+        if (title) title.textContent = 'Vehículo #' + (idx + 1);
+        var rmBtn = $('.btn-remove-veh', row);
+        if (rmBtn) {
+          var isSaved = parseInt(row.dataset.vehId || '0', 10) > 0;
+          var hasVis = row.dataset.hasVisits === '1';
+          if (rows.length <= 1) {
+            rmBtn.style.display = 'none';
+          } else if (isSaved && !isAdminUser) {
+            rmBtn.style.display = 'none';
+          } else if (isSaved && hasVis) {
+            rmBtn.style.display = '';
+            rmBtn.disabled = true;
+            rmBtn.title = 'No se puede eliminar porque tiene visitas registradas';
+          } else {
+            rmBtn.style.display = '';
+            rmBtn.disabled = false;
+            rmBtn.title = 'Quitar vehículo';
+          }
+        }
+      });
+      if (btnAddVeh) {
+        btnAddVeh.disabled = rows.length >= 5;
+        btnAddVeh.textContent = rows.length >= 5 ? 'Máximo 5 vehículos' : '+ Agregar vehículo';
+      }
+    }
+
+    function addVehiculoRow(veh) {
+      var currentCount = $$('.veh-row', vehList).length;
+      if (currentCount >= 5) return;
+
+      var vid = veh && veh.id ? parseInt(veh.id, 10) : 0;
+      var hasVis = vid > 0 && vehWithVisits.indexOf(vid) !== -1;
+
+      var row = document.createElement('div');
+      row.className = 'veh-row';
+      row.dataset.vehId = String(vid);
+      row.dataset.hasVisits = hasVis ? '1' : '0';
+
+      row.innerHTML =
+        '<div class="veh-row-head">' +
+          '<span class="veh-row-title">Vehículo</span>' +
+          '<button type="button" class="btn btn-sm btn-danger-soft btn-remove-veh">Quitar</button>' +
+        '</div>' +
+        '<input type="hidden" name="veh_id[]" value="' + vid + '">' +
+        '<div class="veh-grid">' +
+          '<div class="field">' +
+            '<label>Marca *</label>' +
+            '<select name="veh_marca[]" class="veh-marca-sel" required></select>' +
+          '</div>' +
+          '<div class="field">' +
+            '<label>Modelo *</label>' +
+            '<select name="veh_modelo[]" class="veh-modelo-sel" required></select>' +
+          '</div>' +
+          '<div class="field">' +
+            '<label># Placa * <span class="req-optional">(Escribir sin guión)</span></label>' +
+            '<input type="text" name="veh_placa[]" class="placa-input" maxlength="7" placeholder="ABC-123" required>' +
+          '</div>' +
+        '</div>';
+
+      var mSel = $('.veh-marca-sel', row);
+      var moSel = $('.veh-modelo-sel', row);
+      var pIn = $('.placa-input', row);
+      var rmBtn = $('.btn-remove-veh', row);
+
+      var ph = document.createElement('option');
+      ph.value = '';
+      ph.textContent = 'Selecciona marca…';
+      mSel.appendChild(ph);
+      sortedMarcas.forEach(function (m) {
+        var o = document.createElement('option');
+        o.value = m;
+        o.textContent = m;
+        mSel.appendChild(o);
+      });
+
+      mSel.addEventListener('change', function () {
+        fillModelos(mSel, moSel, null);
+      });
+
+      if (veh && veh.marca) {
+        if (!sortedMarcas.includes(veh.marca)) {
+          var oExtra = document.createElement('option');
+          oExtra.value = veh.marca;
+          oExtra.textContent = veh.marca;
+          mSel.appendChild(oExtra);
+        }
+        mSel.value = veh.marca;
+      }
+      fillModelos(mSel, moSel, veh && veh.modelo);
+      if (veh && veh.modelo && moSel.value !== veh.modelo) {
+        var oMod = document.createElement('option');
+        oMod.value = veh.modelo;
+        oMod.textContent = veh.modelo;
+        oMod.selected = true;
+        moSel.appendChild(oMod);
+      }
+
+      pIn.value = veh && veh.placa ? formatPlacaInput(veh.placa) : '';
+      pIn.addEventListener('input', function () {
+        pIn.value = formatPlacaInput(pIn.value);
+      });
+
+      rmBtn.addEventListener('click', function () {
+        if (rmBtn.disabled) return;
+        row.remove();
+        refreshVehRowsUI();
+      });
+
+      vehList.appendChild(row);
+      refreshVehRowsUI();
+    }
+
+    if (btnAddVeh) {
+      btnAddVeh.addEventListener('click', function () {
+        addVehiculoRow(null);
+      });
+    }
+
+    function resetForm(cliente, vehs) {
       $('#clienteModalTitle').textContent = cliente ? 'Editar Cliente' : 'Crear Cliente';
       $('#clienteAction').value = cliente ? 'edit_client' : 'create_client';
       $('#clienteId').value = cliente ? cliente.id : '';
       $('#c_documento').value = (cliente && cliente.documento) || '';
       $('#c_nombre').value = (cliente && cliente.nombre) || '';
       $('#c_telefono').value = (cliente && cliente.telefono) || '';
-      marcaSel.value = (veh && veh.marca) || '';
-      fillModelos(marcaSel, modelSel, veh && veh.modelo);
-      $('#c_placa').value = (veh && veh.placa) || '';
+      vehList.innerHTML = '';
+      if (vehs && vehs.length) {
+        vehs.slice(0, 5).forEach(function (v) { addVehiculoRow(v); });
+      } else {
+        addVehiculoRow(null);
+      }
     }
 
     $('#btnNuevoCliente').addEventListener('click', function () {
-      resetForm(null, null);
+      resetForm(null, []);
       openModal(clienteModal);
     });
 
-    /* editar con todos los autos del cliente si hay varios */
-    var editState = {};
     $$('[data-edit-cliente]').forEach(function (b) {
       b.addEventListener('click', function () {
         var id = parseInt(b.getAttribute('data-edit-cliente'), 10);
         var cli = ADATA.clientes.find(function (c) { return c.id === id; });
         if (!cli) return;
         var rel = ADATA.relaciones.filter(function (r) { return r.id_cliente === id; });
-        var veh = null;
-        if (rel.length) {
-          var vehs = ADATA.vehiculos.filter(function (v) {
-            return rel.some(function (r) { return r.id_vehiculo === v.id; });
-          });
-          veh = vehs[0] || null;
-        }
-        editState.id = id;
-        resetForm(cli, veh);
+        var vehs = ADATA.vehiculos.filter(function (v) {
+          return rel.some(function (r) { return r.id_vehiculo === v.id; });
+        });
+        resetForm(cli, vehs);
         openModal(clienteModal);
       });
     });
 
-    /* validación de patrón antes de enviar */
+    /* validación antes de enviar */
     $('#clienteForm').addEventListener('submit', function (e) {
       var doc = $('#c_documento').value.trim();
-      var placa = $('#c_placa').value.trim();
-      if (doc && !/^[A-Za-z0-9]{1,11}$/.test(doc)) { e.preventDefault(); alert('Documento: 11 caracteres, solo letras y números.'); return; }
-      if (!/^[A-Za-z0-9]{1,6}$/.test(placa)) { e.preventDefault(); alert('Placa: 6 caracteres, solo letras y números.'); return; }
+      if (doc && !/^[A-Za-z0-9]{1,11}$/.test(doc)) {
+        e.preventDefault();
+        alert('Documento: máximo 11 caracteres, solo letras y números.');
+        return;
+      }
+      var placaInputs = $$('.placa-input', vehList);
+      if (!placaInputs.length) {
+        e.preventDefault();
+        alert('Debes registrar al menos un vehículo.');
+        return;
+      }
+      var seen = {};
+      for (var i = 0; i < placaInputs.length; i++) {
+        var val = formatPlacaInput(placaInputs[i].value);
+        placaInputs[i].value = val;
+        if (!/^[A-Z0-9]{3}-[A-Z0-9]{3}$/.test(val)) {
+          e.preventDefault();
+          alert('Vehículo #' + (i + 1) + ': la placa debe tener 6 caracteres (ej. ABC-123).');
+          placaInputs[i].focus();
+          return;
+        }
+        if (seen[val]) {
+          e.preventDefault();
+          alert('La placa ' + val + ' está repetida.');
+          placaInputs[i].focus();
+          return;
+        }
+        seen[val] = true;
+      }
     });
   }
 
@@ -298,8 +444,10 @@
       document.getElementById('visitaId').value = '';
       $('#v_fecha').value = new Date().toISOString().slice(0, 10);
       blankVisitaFields();
+      if ($('#v_kilometraje')) $('#v_kilometraje').value = '0';
       $('#v_atencion').value = '';
       $('#v_recomendaciones').value = '';
+      if ($('#v_monto_gastado')) $('#v_monto_gastado').value = '';
       if ($('#v_monto')) $('#v_monto').value = '';
       openModal(visitaModal);
     });
@@ -321,25 +469,35 @@
         if (vehiculoSel.querySelector('option[value="' + v.id_vehiculo + '"]')) {
           vehiculoSel.value = String(v.id_vehiculo);
         }
+        if ($('#v_kilometraje')) $('#v_kilometraje').value = v.kilometraje != null ? String(v.kilometraje) : '0';
         $('#v_atencion').value = v.atencion;
         $('#v_recomendaciones').value = v.recomendaciones;
+        if ($('#v_monto_gastado')) $('#v_monto_gastado').value = v.monto_gastado != null ? v.monto_gastado : '';
         if ($('#v_monto')) $('#v_monto').value = v.monto != null ? v.monto : '';
         openModal(visitaModal);
       });
     });
 
-    /* validación monto */
-    var montoIn = $('#v_monto');
-    if (montoIn) {
-      montoIn.addEventListener('input', function () {
-        var val = montoIn.value.replace(/[^\d.]/g, '');
+    /* validación kilometraje y montos */
+    var kmIn = $('#v_kilometraje');
+    if (kmIn) {
+      kmIn.addEventListener('input', function () {
+        kmIn.value = kmIn.value.replace(/\D+/g, '').slice(0, 9);
+      });
+    }
+    function bindDecimalInput(el) {
+      if (!el) return;
+      el.addEventListener('input', function () {
+        var val = el.value.replace(/[^\d.]/g, '');
         var parts = val.split('.');
         if (parts.length > 2) val = parts[0] + '.' + parts.slice(1).join('');
         var intPart = val.split('.')[0];
         if (intPart.length > 6) val = intPart.slice(0, 6) + (val.indexOf('.') >= 0 ? val.slice(val.indexOf('.')) : '');
-        montoIn.value = val;
+        el.value = val;
       });
     }
+    bindDecimalInput($('#v_monto_gastado'));
+    bindDecimalInput($('#v_monto'));
     $('#visitaForm').addEventListener('submit', function (e) {
       if (!clienteHidden.value) { e.preventDefault(); alert('Selecciona un cliente de la lista.'); return; }
       if (!vehiculoSel.value) { e.preventDefault(); alert('Selecciona el auto del cliente.'); return; }

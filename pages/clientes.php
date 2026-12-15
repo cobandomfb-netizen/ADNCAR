@@ -1,12 +1,76 @@
 <?php
-/** Clientes & Autos: crear/editar, historial de visitas, archivar/activar. */
+/** Clientes & Autos: crear/editar (hasta 5 vehículos por cliente), historial, archivar/activar. */
 if (!defined('ADNCAR_APP')) {
     http_response_code(403);
     exit('Acceso denegado.');
 }
 
 $isAdmin = adncar_is_admin();
+$pdo = adncar_pdo();
 $flash = '';
+$flashType = 'success';
+
+/** Busca un vehículo por placa considerando formato con o sin guión. */
+function adncar_find_vehiculo_placa(PDO $pdo, string $placaFormatted): ?array
+{
+    $noHyphen = str_replace('-', '', $placaFormatted);
+    $stmt = $pdo->prepare('SELECT * FROM vehiculos WHERE UPPER(placa) = ? OR UPPER(REPLACE(placa, "-", "")) = ? LIMIT 1');
+    $stmt->execute([$placaFormatted, $noHyphen]);
+    $row = $stmt->fetch();
+    return $row !== false ? $row : null;
+}
+
+/** Extrae y valida el listado de vehículos enviado desde el formulario (1 a 5). */
+function adncar_parse_vehiculos_post(array $post, array &$errors): array
+{
+    $ids     = is_array($post['veh_id'] ?? null) ? $post['veh_id'] : [];
+    $marcas  = is_array($post['veh_marca'] ?? null) ? $post['veh_marca'] : [];
+    $modelos = is_array($post['veh_modelo'] ?? null) ? $post['veh_modelo'] : [];
+    $placas  = is_array($post['veh_placa'] ?? null) ? $post['veh_placa'] : [];
+
+    $count = max(count($marcas), count($modelos), count($placas));
+    if ($count < 1) {
+        $errors[] = 'Debes registrar al menos un vehículo.';
+        return [];
+    }
+    if ($count > 5) {
+        $errors[] = 'Máximo 5 vehículos por cliente.';
+        return [];
+    }
+
+    $rows = [];
+    $seenPlates = [];
+    for ($i = 0; $i < $count; $i++) {
+        $n = $i + 1;
+        $vid    = (int)($ids[$i] ?? 0);
+        $marca  = trim((string)($marcas[$i] ?? ''));
+        $modelo = trim((string)($modelos[$i] ?? ''));
+        $placa  = adncar_format_placa((string)($placas[$i] ?? ''));
+
+        if ($marca === '') {
+            $errors[] = "Vehículo #{$n}: la marca es obligatoria.";
+        }
+        if ($modelo === '') {
+            $errors[] = "Vehículo #{$n}: el modelo es obligatorio.";
+        }
+        if (!preg_match('/^[A-Z0-9]{3}-[A-Z0-9]{3}$/', $placa)) {
+            $errors[] = "Vehículo #{$n}: la placa debe tener 6 caracteres (ej. ABC-123).";
+        } elseif (isset($seenPlates[$placa])) {
+            $errors[] = "La placa {$placa} está repetida en el formulario.";
+        } else {
+            $seenPlates[$placa] = true;
+        }
+
+        $rows[] = [
+            'id'     => $vid,
+            'marca'  => $marca,
+            'modelo' => $modelo,
+            'placa'  => $placa,
+        ];
+    }
+    return $rows;
+}
+
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     adncar_require_csrf();
     $action = $_POST['action'] ?? '';
@@ -15,9 +79,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $nombre = trim((string)($_POST['nombre'] ?? ''));
         $documento = strtoupper(trim((string)($_POST['documento'] ?? '')));
         $telefono = preg_replace('/\D+/', '', (string)($_POST['telefono'] ?? ''));
-        $marca = trim((string)($_POST['marca'] ?? ''));
-        $modelo = trim((string)($_POST['modelo'] ?? ''));
-        $placa = strtoupper(preg_replace('/[^A-Za-z0-9]/', '', (string)($_POST['placa'] ?? '')));
 
         $errors = [];
         if ($documento !== '' && !preg_match('/^[A-Z0-9]{1,11}$/', $documento)) {
@@ -29,54 +90,54 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         if (!preg_match('/^\d{1,11}$/', $telefono)) {
             $errors[] = 'Teléfono: obligatorio, solo números (máx. 11).';
         }
-        if ($marca === '') {
-            $errors[] = 'Marca del auto es obligatoria.';
-        }
-        if ($modelo === '') {
-            $errors[] = 'Modelo del auto es obligatorio.';
-        }
-        if (!preg_match('/^[A-Z0-9]{1,6}$/', $placa)) {
-            $errors[] = 'Placa: obligatoria, 6 caracteres (letras y números).';
-        }
+        $vehRows = adncar_parse_vehiculos_post($_POST, $errors);
 
         if (!$errors) {
             $idCliente = adncar_insert('clientes', [
                 'documento' => $documento,
-                'nombre' => $nombre,
-                'telefono' => $telefono,
+                'nombre'    => $nombre,
+                'telefono'  => $telefono,
                 'creado_en' => adncar_now(),
-                'activo' => '1',
+                'activo'    => '1',
             ]);
-            $veh = adncar_find_by('vehiculos', 'placa', $placa);
-            if (!$veh) {
-                $idVeh = adncar_insert('vehiculos', [
-                    'marca' => $marca,
-                    'modelo' => $modelo,
-                    'placa' => $placa,
-                    'creado_en' => adncar_now(),
-                    'activo' => '1',
-                ]);
-            } else {
-                $idVeh = (int)$veh['id'];
-                adncar_update('vehiculos', $idVeh, ['marca' => $marca, 'modelo' => $modelo]);
+            foreach ($vehRows as $vr) {
+                $veh = adncar_find_vehiculo_placa($pdo, $vr['placa']);
+                if (!$veh) {
+                    $idVeh = adncar_insert('vehiculos', [
+                        'marca'     => $vr['marca'],
+                        'modelo'    => $vr['modelo'],
+                        'placa'     => $vr['placa'],
+                        'creado_en' => adncar_now(),
+                        'activo'    => '1',
+                    ]);
+                } else {
+                    $idVeh = (int)$veh['id'];
+                    adncar_update('vehiculos', $idVeh, [
+                        'marca'  => $vr['marca'],
+                        'modelo' => $vr['modelo'],
+                        'placa'  => $vr['placa'],
+                        'activo' => '1',
+                    ]);
+                }
+                $chkRel = $pdo->prepare('SELECT id FROM vehiculos_clientes WHERE id_vehiculo = ? AND id_cliente = ? LIMIT 1');
+                $chkRel->execute([$idVeh, $idCliente]);
+                $relRow = $chkRel->fetch();
+                if ($relRow) {
+                    adncar_update('vehiculos_clientes', (int)$relRow['id'], ['activo' => '1']);
+                } else {
+                    adncar_insert('vehiculos_clientes', [
+                        'id_vehiculo' => $idVeh,
+                        'id_cliente'  => $idCliente,
+                        'rol'         => 'dueño',
+                        'creado_en'   => adncar_now(),
+                        'activo'      => '1',
+                    ]);
+                }
             }
-            $rel = array_values(array_filter(
-                adncar_read('vehiculos_clientes'),
-                fn($r) => (int)$r['id_vehiculo'] === $idVeh && (int)$r['id_cliente'] === $idCliente
-            ));
-            if (!$rel) {
-                adncar_insert('vehiculos_clientes', [
-                    'id_vehiculo' => $idVeh,
-                    'id_cliente' => $idCliente,
-                    'rol' => 'dueño',
-                    'creado_en' => adncar_now(),
-                    'activo' => '1',
-                ]);
-            }
-            $flash = 'Cliente y auto registrados correctamente.';
             adncar_redirect('index.php?page=clientes&ok=1');
         } else {
             $flash = implode(' ', $errors);
+            $flashType = 'danger';
         }
     }
 
@@ -85,11 +146,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $nombre = trim((string)($_POST['nombre'] ?? ''));
         $documento = strtoupper(trim((string)($_POST['documento'] ?? '')));
         $telefono = preg_replace('/\D+/', '', (string)($_POST['telefono'] ?? ''));
-        $marca = trim((string)($_POST['marca'] ?? ''));
-        $modelo = trim((string)($_POST['modelo'] ?? ''));
-        $placa = strtoupper(preg_replace('/[^A-Za-z0-9]/', '', (string)($_POST['placa'] ?? '')));
 
         $errors = [];
+        if (!$id || !adncar_find('clientes', $id)) {
+            $errors[] = 'No se encontró el cliente.';
+        }
         if ($documento !== '' && !preg_match('/^[A-Z0-9]{1,11}$/', $documento)) {
             $errors[] = 'Documento: máximo 11 caracteres (letras y números).';
         }
@@ -99,37 +160,107 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         if (!preg_match('/^\d{1,11}$/', $telefono)) {
             $errors[] = 'Teléfono: obligatorio, solo números (máx. 11).';
         }
-        if ($marca === '' || $modelo === '') {
-            $errors[] = 'Marca y modelo son obligatorios.';
+        $vehRows = adncar_parse_vehiculos_post($_POST, $errors);
+
+        // Verificar vehículos existentes del cliente y posibles eliminaciones / conflictos de placa
+        $currentVehs = $id ? adncar_vehiculos_of($id) : [];
+        $currentById = [];
+        foreach ($currentVehs as $cv) {
+            $currentById[(int)$cv['id']] = $cv;
         }
-        if (!preg_match('/^[A-Z0-9]{1,6}$/', $placa)) {
-            $errors[] = 'Placa: obligatoria, 6 caracteres (letras y números).';
+        $submittedIds = [];
+        foreach ($vehRows as $vr) {
+            if ($vr['id'] > 0 && isset($currentById[$vr['id']])) {
+                $submittedIds[$vr['id']] = true;
+                // Verificar que la placa no pertenezca a otro vehículo distinto
+                $other = adncar_find_vehiculo_placa($pdo, $vr['placa']);
+                if ($other && (int)$other['id'] !== $vr['id']) {
+                    $errors[] = "La placa {$vr['placa']} ya está registrada en otro vehículo.";
+                }
+            }
         }
 
-        if (!$errors && adncar_find('clientes', $id)) {
-            adncar_update('clientes', $id, ['documento' => $documento, 'nombre' => $nombre, 'telefono' => $telefono]);
-            $misVehiculos = adncar_vehiculos_of($id);
-            if ($misVehiculos) {
-                $prim = $misVehiculos[0];
-                adncar_update('vehiculos', (int)$prim['id'], ['marca' => $marca, 'modelo' => $modelo, 'placa' => $placa]);
-            } else {
-                $veh = adncar_find_by('vehiculos', 'placa', $placa);
-                if (!$veh) {
-                    $idVeh = adncar_insert('vehiculos', [
-                        'marca' => $marca, 'modelo' => $modelo, 'placa' => $placa,
-                        'creado_en' => adncar_now(), 'activo' => '1',
+        $toRemove = [];
+        foreach ($currentById as $vid => $cv) {
+            if (!isset($submittedIds[$vid])) {
+                if (!$isAdmin) {
+                    $errors[] = 'Solo el Administrador puede eliminar vehículos registrados.';
+                } else {
+                    $cntVis = $pdo->prepare('SELECT COUNT(*) FROM visitas WHERE id_vehiculo = ?');
+                    $cntVis->execute([$vid]);
+                    if ((int)$cntVis->fetchColumn() > 0) {
+                        $errors[] = 'No se puede eliminar el vehículo ' . $cv['placa'] . ' porque tiene visitas registradas.';
+                    } else {
+                        $toRemove[] = $vid;
+                    }
+                }
+            }
+        }
+
+        if (!$errors) {
+            adncar_update('clientes', $id, [
+                'documento' => $documento,
+                'nombre'    => $nombre,
+                'telefono'  => $telefono,
+            ]);
+
+            // Eliminar vehículos removidos (solo admin y sin visitas)
+            foreach ($toRemove as $vid) {
+                $pdo->prepare('DELETE FROM vehiculos_clientes WHERE id_cliente = ? AND id_vehiculo = ?')->execute([$id, $vid]);
+                $otherRel = $pdo->prepare('SELECT COUNT(*) FROM vehiculos_clientes WHERE id_vehiculo = ? AND activo = 1');
+                $otherRel->execute([$vid]);
+                if ((int)$otherRel->fetchColumn() === 0) {
+                    adncar_delete('vehiculos', $vid);
+                }
+            }
+
+            // Actualizar existentes o crear nuevos vehículos
+            foreach ($vehRows as $vr) {
+                if ($vr['id'] > 0 && isset($currentById[$vr['id']])) {
+                    adncar_update('vehiculos', $vr['id'], [
+                        'marca'  => $vr['marca'],
+                        'modelo' => $vr['modelo'],
+                        'placa'  => $vr['placa'],
                     ]);
                 } else {
-                    $idVeh = (int)$veh['id'];
+                    $veh = adncar_find_vehiculo_placa($pdo, $vr['placa']);
+                    if (!$veh) {
+                        $idVeh = adncar_insert('vehiculos', [
+                            'marca'     => $vr['marca'],
+                            'modelo'    => $vr['modelo'],
+                            'placa'     => $vr['placa'],
+                            'creado_en' => adncar_now(),
+                            'activo'    => '1',
+                        ]);
+                    } else {
+                        $idVeh = (int)$veh['id'];
+                        adncar_update('vehiculos', $idVeh, [
+                            'marca'  => $vr['marca'],
+                            'modelo' => $vr['modelo'],
+                            'placa'  => $vr['placa'],
+                            'activo' => '1',
+                        ]);
+                    }
+                    $chkRel = $pdo->prepare('SELECT id FROM vehiculos_clientes WHERE id_vehiculo = ? AND id_cliente = ? LIMIT 1');
+                    $chkRel->execute([$idVeh, $id]);
+                    $relRow = $chkRel->fetch();
+                    if ($relRow) {
+                        adncar_update('vehiculos_clientes', (int)$relRow['id'], ['activo' => '1']);
+                    } else {
+                        adncar_insert('vehiculos_clientes', [
+                            'id_vehiculo' => $idVeh,
+                            'id_cliente'  => $id,
+                            'rol'         => 'dueño',
+                            'creado_en'   => adncar_now(),
+                            'activo'      => '1',
+                        ]);
+                    }
                 }
-                adncar_insert('vehiculos_clientes', [
-                    'id_vehiculo' => $idVeh, 'id_cliente' => $id, 'rol' => 'dueño',
-                    'creado_en' => adncar_now(), 'activo' => '1',
-                ]);
             }
             adncar_redirect('index.php?page=clientes&ok=1');
         } else {
-            $flash = $errors ? implode(' ', $errors) : 'No se encontró el cliente.';
+            $flash = implode(' ', $errors);
+            $flashType = 'danger';
         }
     }
 
@@ -150,7 +281,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     }
 }
 
-if (isset($_GET['ok'])) {
+if (isset($_GET['ok']) && $flash === '') {
     $flash = 'Cambios guardados correctamente.';
 }
 
@@ -160,11 +291,15 @@ $marcas = adncar_brands_map();
 $clientesJson = [];
 $vehiculosJson = [];
 $relacionesJson = [];
+$vehiculosConVisitas = [];
+
 foreach ($clientes as $c) {
     $clientesJson[] = ['id' => (int)$c['id'], 'nombre' => $c['nombre'], 'documento' => $c['documento'], 'telefono' => $c['telefono']];
 }
 foreach (adncar_read('vehiculos') as $v) {
-    $vehiculosJson[] = ['id' => (int)$v['id'], 'marca' => $v['marca'], 'modelo' => $v['modelo'], 'placa' => $v['placa']];
+    if ((int)($v['activo'] ?? 1) === 1) {
+        $vehiculosJson[] = ['id' => (int)$v['id'], 'marca' => $v['marca'], 'modelo' => $v['modelo'], 'placa' => $v['placa']];
+    }
 }
 foreach (adncar_read('vehiculos_clientes') as $r) {
     if ((int)($r['activo'] ?? 1) === 1) {
@@ -173,12 +308,13 @@ foreach (adncar_read('vehiculos_clientes') as $r) {
 }
 $visitasJson = [];
 foreach (adncar_read('visitas') as $v) {
+    $vehiculosConVisitas[(int)$v['id_vehiculo']] = true;
     $item = [
-        'id' => (int)$v['id'],
-        'fecha' => adncar_date($v['fecha']),
+        'id'          => (int)$v['id'],
+        'fecha'       => adncar_date($v['fecha']),
         'id_vehiculo' => (int)$v['id_vehiculo'],
-        'id_cliente' => (int)$v['id_cliente'],
-        'atencion' => $v['atencion'],
+        'id_cliente'  => (int)$v['id_cliente'],
+        'atencion'    => $v['atencion'],
     ];
     if ($isAdmin) {
         $item['monto'] = adncar_money($v['monto']);
@@ -193,6 +329,7 @@ window.ADATA = {
     vehiculos: <?php echo json_encode($vehiculosJson, JSON_UNESCAPED_UNICODE); ?>,
     relaciones: <?php echo json_encode($relacionesJson, JSON_UNESCAPED_UNICODE); ?>,
     visitas: <?php echo json_encode($visitasJson, JSON_UNESCAPED_UNICODE); ?>,
+    vehiculos_con_visitas: <?php echo json_encode(array_keys($vehiculosConVisitas)); ?>,
     marcas: <?php echo json_encode($marcas, JSON_UNESCAPED_UNICODE); ?>
 };
 </script>
@@ -200,13 +337,13 @@ window.ADATA = {
 <section class="page-head">
     <div>
         <h2>Clientes & Autos</h2>
-        <p class="muted">Registra clientes (personas) y sus vehículos. El auto es la entidad central.</p>
+        <p class="muted">Registra clientes y hasta 5 vehículos por cliente.</p>
     </div>
     <button type="button" class="btn btn-primary" id="btnNuevoCliente">+ Crear Cliente</button>
 </section>
 
 <?php if ($flash): ?>
-    <div class="alert alert-success" id="flash"><?php echo e($flash); ?></div>
+    <div class="alert alert-<?php echo $flashType === 'danger' ? 'danger' : 'success'; ?>" id="flash"><?php echo e($flash); ?></div>
 <?php endif; ?>
 
 <div class="card">
@@ -286,19 +423,14 @@ window.ADATA = {
                     <label for="c_telefono">Teléfono *</label>
                     <input type="tel" id="c_telefono" name="telefono" maxlength="11" inputmode="numeric" pattern="[0-9]*" required>
                 </div>
-                <div class="field">
-                    <label for="c_marca">Marca del Auto *</label>
-                    <select id="c_marca" name="marca" required></select>
-                </div>
-                <div class="field">
-                    <label for="c_modelo">Modelo del Auto *</label>
-                    <select id="c_modelo" name="modelo" required></select>
-                </div>
-                <div class="field">
-                    <label for="c_placa"># Placa *</label>
-                    <input type="text" id="c_placa" name="placa" maxlength="6" pattern="[A-Za-z0-9]{1,6}" required title="6 caracteres: letras y números">
-                </div>
             </div>
+
+            <div class="veh-section-head">
+                <h4>Vehículos del cliente <span class="req-optional">(mín. 1, máx. 5)</span></h4>
+                <button type="button" class="btn btn-sm btn-outline" id="btnAddVehiculo">+ Agregar vehículo</button>
+            </div>
+            <div id="vehiculosList"></div>
+
             <div class="modal-actions">
                 <button type="submit" class="btn btn-primary">Guardar</button>
                 <button type="button" class="btn" data-close-modal>Cancelar</button>

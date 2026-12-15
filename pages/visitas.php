@@ -16,8 +16,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $fecha = trim((string)($_POST['fecha'] ?? ''));
         $idVehiculo = (int)($_POST['id_vehiculo'] ?? 0);
         $idCliente = (int)($_POST['id_cliente'] ?? 0);
+        $kmRaw = preg_replace('/\D+/', '', (string)($_POST['kilometraje'] ?? ''));
+        $kmStr = $kmRaw === '' ? '0' : $kmRaw;
         $atencion = trim((string)($_POST['atencion'] ?? ''));
         $recomendaciones = trim((string)($_POST['recomendaciones'] ?? ''));
+        $gastoRaw = $isAdmin ? preg_replace('/[^\d.]/', '', (string)($_POST['monto_gastado'] ?? '')) : '0';
+        $gastoStr = $gastoRaw === '' ? '0' : $gastoRaw;
         $monto = $isAdmin ? preg_replace('/[^\d.]/', '', (string)($_POST['monto'] ?? '')) : '0';
 
         $errors = [];
@@ -30,14 +34,20 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         if (!$idCliente || !adncar_find('clientes', $idCliente)) {
             $errors[] = 'Selecciona un cliente válido.';
         }
+        if (!preg_match('/^\d{1,9}$/', $kmStr)) {
+            $errors[] = 'Kilometraje: solo números enteros (máx. 9 dígitos).';
+        }
         if ($atencion === '' || mb_strlen($atencion) > 255) {
             $errors[] = 'Atención: obligatoria (máx. 255).';
         }
         if ($recomendaciones === '' || mb_strlen($recomendaciones) > 255) {
             $errors[] = 'Recomendaciones: obligatorias (máx. 255).';
         }
+        if ($isAdmin && !preg_match('/^\d{1,6}(\.\d{1,2})?$/', $gastoStr)) {
+            $errors[] = 'Monto gastado: solo números (máx. 6 dígitos).';
+        }
         if ($isAdmin && !preg_match('/^\d{1,6}(\.\d{1,2})?$/', $monto)) {
-            $errors[] = 'Monto: solo números (máx. 6 dígitos).';
+            $errors[] = 'Monto cobrado: solo números (máx. 6 dígitos).';
         }
 
         if (!$errors) {
@@ -45,16 +55,19 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 'fecha' => $fecha,
                 'id_vehiculo' => $idVehiculo,
                 'id_cliente' => $idCliente,
+                'kilometraje' => (int)$kmStr,
                 'atencion' => $atencion,
                 'recomendaciones' => $recomendaciones,
             ];
             if ($action === 'create_visita') {
+                $data['monto_gastado'] = $isAdmin ? (float)$gastoStr : 0.0;
                 $data['monto'] = $isAdmin ? (float)$monto : 0.0;
                 $data['creado_en'] = adncar_now();
                 $data['activo'] = '1';
                 adncar_insert('visitas', $data);
             } else {
                 if ($isAdmin) {
+                    $data['monto_gastado'] = (float)$gastoStr;
                     $data['monto'] = (float)$monto;
                 }
                 if (adncar_find('visitas', $id)) {
@@ -91,10 +104,12 @@ foreach ($visitas as $v) {
         'fecha_iso' => date('Y-m-d', strtotime($v['fecha'])),
         'id_vehiculo' => (int)$v['id_vehiculo'],
         'id_cliente' => (int)$v['id_cliente'],
+        'kilometraje' => (int)($v['kilometraje'] ?? 0),
         'atencion' => $v['atencion'],
         'recomendaciones' => $v['recomendaciones'],
     ];
     if ($isAdmin) {
+        $item['monto_gastado'] = $v['monto_gastado'] ?? '0.00';
         $item['monto'] = $v['monto'];
         $item['pdf_url'] = adncar_visita_public_url((int)$v['id']);
     }
@@ -148,7 +163,7 @@ window.ADATA = {
     <div class="table-wrap">
         <table class="table">
             <thead>
-                <tr><th>Fecha</th><th>Auto</th><th>Cliente</th><th>Atención</th><th>Recomendaciones</th><?php if ($isAdmin): ?><th>Monto</th><?php endif; ?><th class="actions-col">Acciones</th></tr>
+                <tr><th>Fecha</th><th>Auto</th><th>Cliente</th><th>Atención</th><th>Recomendaciones</th><?php if ($isAdmin): ?><th>Costo</th><th>Monto</th><?php endif; ?><th class="actions-col">Acciones</th></tr>
             </thead>
             <tbody>
                 <?php foreach ($visitas as $v): ?>
@@ -164,6 +179,7 @@ window.ADATA = {
                         <td class="cell-truncate" title="<?php echo e($v['atencion']); ?>"><?php echo e($v['atencion']); ?></td>
                         <td class="cell-truncate" title="<?php echo e($v['recomendaciones']); ?>"><?php echo e($v['recomendaciones']); ?></td>
                         <?php if ($isAdmin): ?>
+                        <td><?php echo adncar_money($v['monto_gastado'] ?? 0); ?></td>
                         <td><?php echo adncar_money($v['monto']); ?></td>
                         <?php endif; ?>
                         <td class="row-actions">
@@ -195,7 +211,7 @@ window.ADATA = {
                     </tr>
                 <?php endforeach; ?>
                 <?php if (!$visitas): ?>
-                    <tr><td colspan="<?php echo $isAdmin ? 7 : 6; ?>" class="empty">Aún no hay visitas registradas.</td></tr>
+                    <tr><td colspan="<?php echo $isAdmin ? 8 : 6; ?>" class="empty">Aún no hay visitas registradas.</td></tr>
                 <?php endif; ?>
             </tbody>
         </table>
@@ -225,11 +241,15 @@ window.ADATA = {
                     <div class="autocomplete-list" id="v_cliente_list"></div>
                     <p class="autocomplete-hint muted" id="v_cliente_hint">Se muestran los últimos 15 clientes.</p>
                 </div>
-                <div class="field field-full">
+                <div class="field">
                     <label for="v_vehiculo">Auto del cliente *</label>
                     <select id="v_vehiculo" name="id_vehiculo" disabled required>
                         <option value="">Selecciona primero un cliente…</option>
                     </select>
+                </div>
+                <div class="field">
+                    <label for="v_kilometraje">Kilometraje <span class="req-optional">(km)</span></label>
+                    <input type="text" id="v_kilometraje" name="kilometraje" maxlength="9" inputmode="numeric" pattern="[0-9]{0,9}" placeholder="0" value="0">
                 </div>
                 <div class="field field-full">
                     <label for="v_atencion">Atención *</label>
@@ -240,6 +260,10 @@ window.ADATA = {
                     <textarea id="v_recomendaciones" name="recomendaciones" rows="2" maxlength="255" required></textarea>
                 </div>
                 <?php if ($isAdmin): ?>
+                <div class="field">
+                    <label for="v_monto_gastado">Monto Gastado <span class="req-optional">(opcional)</span></label>
+                    <input type="text" id="v_monto_gastado" name="monto_gastado" maxlength="8" inputmode="decimal" placeholder="0.00">
+                </div>
                 <div class="field">
                     <label for="v_monto">Monto Cobrado *</label>
                     <input type="text" id="v_monto" name="monto" maxlength="8" inputmode="decimal" placeholder="0.00" required>

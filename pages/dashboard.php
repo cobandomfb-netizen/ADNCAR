@@ -16,6 +16,8 @@ $visitasPeriodo = array_values(array_filter(
 ));
 
 $montoTotal = array_sum(array_map(fn($v) => (float)$v['monto'], $visitasPeriodo));
+$montoGastado = array_sum(array_map(fn($v) => (float)($v['monto_gastado'] ?? 0), $visitasPeriodo));
+$utilidad = $montoTotal - $montoGastado;
 
 $clientesTodos = adncar_read('clientes');
 $recurrentes = 0;
@@ -84,7 +86,9 @@ if ($totalClientes > 0) {
     foreach ($P as $seg) {
         $frac = $seg['value'] / $totalClientes;
         $end = $start + $frac * 360;
-        if ($frac > 0) {
+        if ($frac >= 0.9999) {
+            $svg .= '<circle cx="' . $cx . '" cy="' . $cy . '" r="' . $r . '" fill="' . $seg['color'] . '"/>';
+        } elseif ($frac > 0) {
             $svg .= '<path d="' . pie_arc_path($cx, $cy, $r, $start, $end) . '" fill="' . $seg['color'] . '"/>';
         }
         $start = $end;
@@ -140,33 +144,58 @@ if ($totalClientes > 0) {
         <?php endif; ?>
     </div>
 
-    <div class="dash-stats">
-        <div class="card stat-card">
-            <span class="stat-icon stat-blue">🛠️</span>
-            <div>
-                <p class="stat-label">Visitas del periodo</p>
-                <p class="stat-value"><?php echo count($visitasPeriodo); ?></p>
+    <div class="dash-groups">
+        <div class="card stat-group">
+            <h4 class="stat-group-title">Resumen financiero</h4>
+            <div class="stat-group-grid">
+                <div class="stat-item">
+                    <span class="stat-icon stat-green">💰</span>
+                    <div>
+                        <p class="stat-label">Ingresos</p>
+                        <p class="stat-value"><?php echo adncar_money($montoTotal); ?></p>
+                    </div>
+                </div>
+                <div class="stat-item">
+                    <span class="stat-icon stat-red">🧾</span>
+                    <div>
+                        <p class="stat-label">Costos</p>
+                        <p class="stat-value"><?php echo adncar_money($montoGastado); ?></p>
+                    </div>
+                </div>
+                <div class="stat-item">
+                    <span class="stat-icon <?php echo $utilidad >= 0 ? 'stat-green' : 'stat-red'; ?>">📈</span>
+                    <div>
+                        <p class="stat-label">Utilidad</p>
+                        <p class="stat-value <?php echo $utilidad >= 0 ? 'text-success' : 'text-danger'; ?>"><?php echo adncar_money($utilidad); ?></p>
+                    </div>
+                </div>
             </div>
         </div>
-        <div class="card stat-card">
-            <span class="stat-icon stat-green">💰</span>
-            <div>
-                <p class="stat-label">Monto total cobrado</p>
-                <p class="stat-value"><?php echo adncar_money($montoTotal); ?></p>
-            </div>
-        </div>
-        <div class="card stat-card">
-            <span class="stat-icon stat-amber">🚗</span>
-            <div>
-                <p class="stat-label">Nuevos clientes</p>
-                <p class="stat-value"><?php echo $nuevos; ?></p>
-            </div>
-        </div>
-        <div class="card stat-card">
-            <span class="stat-icon stat-slate">🔄</span>
-            <div>
-                <p class="stat-label">Clientes recurrentes</p>
-                <p class="stat-value"><?php echo $recurrentes; ?></p>
+
+        <div class="card stat-group">
+            <h4 class="stat-group-title">Actividad del periodo</h4>
+            <div class="stat-group-grid">
+                <div class="stat-item">
+                    <span class="stat-icon stat-blue">🛠️</span>
+                    <div>
+                        <p class="stat-label">Visitas</p>
+                        <p class="stat-value"><?php echo count($visitasPeriodo); ?></p>
+                    </div>
+                </div>
+                <div class="stat-item">
+                    <span class="stat-icon stat-amber">🚗</span>
+                    <div>
+                        <p class="stat-label">Nuevos clientes</p>
+                        <p class="stat-value"><?php echo $nuevos; ?></p>
+                    </div>
+                </div>
+                <div class="stat-item">
+                    <span class="stat-icon stat-slate">🔄</span>
+                    <div>
+                        <p class="stat-label">Clientes recurrentes</p>
+                        <p class="stat-value"><?php echo $recurrentes; ?></p>
+                    </div>
+                </div>
             </div>
         </div>
     </div>

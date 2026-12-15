@@ -86,6 +86,7 @@ if (isset($_GET['download']) || isset($_GET['raw'])) {
             <h4>Vehículo</h4>
             <p><strong><?php echo e(($veh['marca'] ?? '') . ' ' . ($veh['modelo'] ?? '')); ?></strong></p>
             <p>Placa: <?php echo e($veh['placa'] ?? '—'); ?></p>
+            <p>Kilometraje: <?php echo e(adncar_km($visita['kilometraje'] ?? 0)); ?></p>
         </div>
         <div class="print-block">
             <h4>Monto Cobrado</h4>

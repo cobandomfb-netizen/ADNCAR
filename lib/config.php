@@ -58,7 +58,7 @@ function adncar_schema(): array
         'vehiculos'           => ['id', 'marca', 'modelo', 'placa', 'creado_en', 'activo'],
         'clientes'            => ['id', 'documento', 'nombre', 'telefono', 'creado_en', 'activo'],
         'vehiculos_clientes'  => ['id', 'id_vehiculo', 'id_cliente', 'rol', 'creado_en', 'activo'],
-        'visitas'             => ['id', 'fecha', 'id_vehiculo', 'id_cliente', 'atencion', 'recomendaciones', 'monto', 'creado_en', 'activo'],
+        'visitas'             => ['id', 'fecha', 'id_vehiculo', 'id_cliente', 'kilometraje', 'atencion', 'recomendaciones', 'monto_gastado', 'monto', 'creado_en', 'activo'],
         'marcas_modelos'      => ['id', 'marca', 'modelo'],
         'meta'                => ['id', 'clave', 'valor'],
         'login_intentos'      => ['id', 'ip', 'usuario', 'intento_en'],

@@ -131,6 +131,7 @@ function adncar_pdf_visita(array $visita, array $veh, array $cli): string
     $cliTel    = adncar_pdf_utf8(('' !== ($cli['telefono'] ?? '')) ? 'Tel: ' . $cli['telefono'] : '');
     $vehLine   = adncar_pdf_utf8(trim((($veh['marca'] ?? '') . ' ' . ($veh['modelo'] ?? ''))));
     $vehPlaca  = adncar_pdf_utf8('Placa: ' . ($veh['placa'] ?? '—'));
+    $vehKm     = adncar_pdf_utf8('Km: ' . number_format((int)($visita['kilometraje'] ?? 0), 0, '.', ','));
     $atencion  = adncar_pdf_utf8($visita['atencion'] ?? '');
     $recs      = adncar_pdf_utf8($visita['recomendaciones'] ?? '');
     $monto     = adncar_pdf_utf8(adncar_money($visita['monto'] ?? 0));
@@ -169,21 +170,24 @@ function adncar_pdf_visita(array $visita, array $veh, array $cli): string
     $boxBot = $H - $bandH - 40 - $boxH; // bottom
     $boxTop = $boxBot + $boxH;
     $boxes = [
-        ['label' => adncar_pdf_utf8('Cliente'),       'value' => $cliNombre, 'sub' => trim(implode('   ', array_filter([$cliDoc, $cliTel]))), 'emph' => false],
-        ['label' => adncar_pdf_utf8('Vehículo'),      'value' => $vehLine,   'sub' => $vehPlaca, 'emph' => false],
-        ['label' => adncar_pdf_utf8('Monto cobrado'), 'value' => $monto,     'sub' => '', 'emph' => true],
+        ['label' => adncar_pdf_utf8('Cliente'),       'value' => $cliNombre, 'sub' => trim(implode('   ', array_filter([$cliDoc, $cliTel]))), 'sub2' => '', 'emph' => false],
+        ['label' => adncar_pdf_utf8('Vehículo'),      'value' => $vehLine,   'sub' => $vehPlaca, 'sub2' => $vehKm, 'emph' => false],
+        ['label' => adncar_pdf_utf8('Monto cobrado'), 'value' => $monto,     'sub' => '', 'sub2' => '', 'emph' => true],
     ];
     $bx = $M;
     foreach ($boxes as $box) {
         $c .= "$grayFill\n" . sprintf("%.2f %.2f %.2f %.2f re f\n", $bx, $boxBot, $boxW, $boxH) . "$blackText\n";
         $c .= "0.85 0.88 0.95 RG\n" . sprintf("%.2f %.2f %.2f %.2f re S\n", $bx, $boxBot, $boxW, $boxH) . "0 0 0 RG\n";
         // label (tope del bloque)
-        $c .= "$slateText\n" . sprintf("BT /F1 8.5 Tf %.2f %.2f Td (%s) Tj ET\n", $bx + 12, $boxTop - 18, adncar_pdf_str($box['label'])) . "$blackText\n";
+        $c .= "$slateText\n" . sprintf("BT /F1 8.5 Tf %.2f %.2f Td (%s) Tj ET\n", $bx + 12, $boxTop - 16, adncar_pdf_str($box['label'])) . "$blackText\n";
         // valor
         $valSize = $box['emph'] ? 13 : 12;
-        $c .= sprintf("BT /F2 %.1f Tf %.2f %.2f Td (%s) Tj ET\n", $valSize, $bx + 12, $boxTop - 42, adncar_pdf_str($box['value']));
+        $c .= sprintf("BT /F2 %.1f Tf %.2f %.2f Td (%s) Tj ET\n", $valSize, $bx + 12, $boxTop - 38, adncar_pdf_str($box['value']));
         if ($box['sub'] !== '') {
-            $c .= "$slateText\n" . sprintf("BT /F1 9 Tf %.2f %.2f Td (%s) Tj ET\n", $bx + 12, $boxTop - 64, adncar_pdf_str($box['sub'])) . "$blackText\n";
+            $c .= "$slateText\n" . sprintf("BT /F1 9 Tf %.2f %.2f Td (%s) Tj ET\n", $bx + 12, $boxTop - 58, adncar_pdf_str($box['sub'])) . "$blackText\n";
+        }
+        if ($box['sub2'] !== '') {
+            $c .= "$slateText\n" . sprintf("BT /F1 9 Tf %.2f %.2f Td (%s) Tj ET\n", $bx + 12, $boxTop - 72, adncar_pdf_str($box['sub2'])) . "$blackText\n";
         }
         $bx += $boxW + 10;
     }
